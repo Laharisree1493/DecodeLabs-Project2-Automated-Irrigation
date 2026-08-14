@@ -1,0 +1,53 @@
+#define MOISTURE_PIN 34  // Analog Input Pin
+#define RELAY_PIN    26  // Actuator Output Pin
+
+// Hysteresis Thresholds (%)
+const int T_ON = 30;   // Moisture below 30% turns pump ON
+const int T_OFF = 45;  // Moisture above 45% turns pump OFF
+
+// Filter Variables
+float filteredMoisture = 0.0;
+const float ALPHA = 0.2; // Exponential Moving Average (EMA) factor
+
+bool pumpState = false;  // false = OFF, true = ON
+
+void setup() {
+  Serial.begin(115200);
+  
+  // Safe Bootup Sequence for Active-LOW Relays
+  digitalWrite(RELAY_PIN, HIGH); // Force Relay OFF first
+  pinMode(RELAY_PIN, OUTPUT);
+  
+  // Initial Sensor Reading
+  int rawADC = analogRead(MOISTURE_PIN);
+  filteredMoisture = map(rawADC, 0, 4095, 0, 100);
+}
+
+void loop() {
+  // 1. Oversampling & Noise Filtering
+  int rawADC = analogRead(MOISTURE_PIN);
+  float currentMoisture = map(rawADC, 0, 4095, 0, 100);
+  
+  // Apply Exponential Moving Average (EMA)
+  filteredMoisture = (ALPHA * currentMoisture) + ((1.0 - ALPHA) * filteredMoisture);
+  
+  // 2. Closed-Loop Hysteresis Logic
+  if (filteredMoisture < T_ON) {
+    pumpState = true;  // Turn Pump ON (Active LOW Relay)
+    digitalWrite(RELAY_PIN, LOW);
+  } else if (filteredMoisture > T_OFF) {
+    pumpState = false; // Turn Pump OFF
+    digitalWrite(RELAY_PIN, HIGH);
+  }
+  // Between 30% and 45% (Deadband), system maintains previous state!
+
+  // 3. Telemetry Output
+  Serial.print("Raw Moisture: ");
+  Serial.print(currentMoisture, 1);
+  Serial.print("% | Filtered: ");
+  Serial.print(filteredMoisture, 1);
+  Serial.print("% | Pump Status: ");
+  Serial.println(pumpState ? "ON (Irrigating)" : "OFF (Standby)");
+  
+  delay(500);
+}
